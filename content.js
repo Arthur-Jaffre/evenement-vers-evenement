@@ -1,103 +1,66 @@
 (() => {
-    "use strict";
 
-    const REGEX = /\b([Éé])vénement(s?)\b/g;
+    const REPLACEMENTS = [
+        [/événements/g, "évènements"],
+        [/Événements/g, "Évènements"],
+        [/événement/g, "évènement"],
+        [/Événement/g, "Évènement"]
+    ];
 
-    // à ignorer
-    const SKIP = new Set([
-        "SCRIPT",
-        "STYLE",
-        "NOSCRIPT",
-        "TEXTAREA",
-        "INPUT",
-        "OPTION",
-        "CODE",
-        "PRE",
-        "SVG",
-        "CANVAS"
-    ]);
+    function remplacer(node) {
 
-    function replaceText(text) {
-        if (!text.includes("vénement"))
-            return text;
+        if (node.nodeType === Node.TEXT_NODE) {
 
-        return text.replace(REGEX, (_, e, plural) => {
-            return `${e}vènement${plural}`;
+            let text = node.nodeValue;
+
+            if (!text.includes("vénement"))
+                return;
+
+            for (const [regex, replacement] of REPLACEMENTS) {
+                text = text.replace(regex, replacement);
+            }
+
+            node.nodeValue = text;
+            return;
+        }
+
+        if (node.nodeType !== Node.ELEMENT_NODE)
+            return;
+
+        switch (node.tagName) {
+            case "SCRIPT":
+            case "STYLE":
+            case "NOSCRIPT":
+                return;
+        }
+
+        for (const enfant of node.childNodes) {
+            remplacer(enfant);
+        }
+    }
+
+    function traiter() {
+        if (document.body) {
+            remplacer(document.body);
+        }
+    }
+
+    traiter();
+
+    let scheduled = false;
+
+    const observer = new MutationObserver(() => {
+
+        if (scheduled)
+            return;
+
+        scheduled = true;
+
+        requestAnimationFrame(() => {
+            scheduled = false;
+            traiter();
         });
-    }
 
-    function processTextNode(node) {
-        const value = node.nodeValue;
-
-        if (!value || !value.includes("vénement"))
-            return;
-
-        const replaced = replaceText(value);
-
-        if (replaced !== value)
-            node.nodeValue = replaced;
-    }
-
-    function process(root) {
-        if (!root)
-            return;
-
-        if (root.nodeType === Node.TEXT_NODE) {
-            processTextNode(root);
-            return;
-        }
-
-        if (root.nodeType !== Node.ELEMENT_NODE)
-            return;
-
-        if (SKIP.has(root.tagName))
-            return;
-
-        const walker = document.createTreeWalker(
-            root,
-            NodeFilter.SHOW_TEXT,
-            {
-                acceptNode(node) {
-                    const parent = node.parentElement;
-
-                    if (!parent)
-                        return NodeFilter.FILTER_REJECT;
-
-                    if (SKIP.has(parent.tagName))
-                        return NodeFilter.FILTER_REJECT;
-
-                    if (!node.nodeValue.includes("vénement"))
-                        return NodeFilter.FILTER_REJECT;
-
-                    return NodeFilter.FILTER_ACCEPT;
-                }
-            }
-        );
-
-        let current;
-
-        while ((current = walker.nextNode())) {
-            processTextNode(current);
-        }
-    }
-
-    // Premier passage
-    process(document.body);
-
-    // Gestion du contenu dynamique
-    const observer = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-            for (const node of mutation.addedNodes) {
-                process(node);
-            }
-
-            if (
-                mutation.type === "characterData" &&
-                mutation.target.nodeType === Node.TEXT_NODE
-            ) {
-                processTextNode(mutation.target);
-            }
-        }
     });
 
     observer.observe(document.documentElement, {
